@@ -34,6 +34,13 @@ const std::filesystem::path kBertDataPath = kAcpiTablesPath / "data" / "BERT";
 #define ACPI_SIG_BERT "BERT"
 #define ACPI_BERT_REGION_STRUCT_SIZE (5 * sizeof(uint32_t))
 
+#define ERROR_TYPE_SIZE 16
+#define FUR_ID_SIZE 16
+#define FUR_SIZE 20
+#define TIMESTAMP_SIZE 8
+
+typedef uint8_t ErrorType[ERROR_TYPE_SIZE];
+
 // BERT (Boot Error Record Table) as defined in ACPI spec, APEI chapter at
 // http://www.uefi.org/sites/default/files/resources/ACPI%206_2_A_Sept29.pdf.
 struct acpi_table_bert {
@@ -48,6 +55,28 @@ struct acpi_table_bert {
   uint32_t asl_compiler_revision;
   uint32_t region_length;
   uint64_t address;
+};
+
+struct GenericErrorBlock {
+  uint32_t block_status;
+  uint32_t raw_data_offset;
+  uint32_t raw_data_length;
+  uint32_t data_length;
+  uint32_t error_severity;
+};
+
+// See Generic Error Data Entry at
+// https://uefi.org/specs/ACPI/6.5/18_Platform_Error_Interfaces.html
+struct ErrorHeader {
+  ErrorType error_type;
+  uint32_t error_severity;
+  uint16_t revision;
+  uint8_t validation_bits;
+  uint8_t flags;
+  uint32_t error_data_length;
+  char fur_id[FUR_ID_SIZE];
+  char fur[FUR_SIZE];
+  uint8_t timestamp[TIMESTAMP_SIZE];
 };
 
 // Collect BERT table and data and encode for dumping.

@@ -70,8 +70,39 @@ protected:
           "\x51\x8c\x4f\x6d\x48\x65\x6c\x6c\x6f\x20\x45\x72\x72\x6f\x72\x21"s;
       break;
     case CONSTRUCTED_DATA:
-      // TODO(b/368163368): Construct valid BERT data
-      test_bert_data = "TODO: Construct BERT data";
+
+      // Empty error block
+      struct GenericErrorBlock error_block;
+
+      // Create two errors of length 0x10 and 0x20
+      error_block.data_length = 2 * sizeof(ErrorHeader) + 0x10 + 0x20;
+      struct ErrorHeader error_header_1;
+      char error1[0x10];
+      struct ErrorHeader error_header_2;
+      char error2[0x20];
+
+      memcpy(&error_header_1.error_type, PCI_ERROR_TYPE,
+             sizeof(PCI_ERROR_TYPE));
+      error_header_1.error_data_length = 0x10;
+
+      memcpy(&error_header_2.error_type, MEMORY_ERROR_TYPE,
+             sizeof(MEMORY_ERROR_TYPE));
+      error_header_2.error_data_length = 0x20;
+
+      // Construct data block
+      test_bert_data = std::string(reinterpret_cast<const char *>(&error_block),
+                                   sizeof(error_block));
+      test_bert_data +=
+          std::string(reinterpret_cast<const char *>(&error_header_1),
+                      sizeof(error_header_1));
+      test_bert_data +=
+          std::string(reinterpret_cast<const char *>(&error1), sizeof(error1));
+      test_bert_data +=
+          std::string(reinterpret_cast<const char *>(&error_header_2),
+                      sizeof(error_header_2));
+      test_bert_data +=
+          std::string(reinterpret_cast<const char *>(&error2), sizeof(error2));
+
       const struct acpi_table_bert constructed_bert_table = {
           .signature = {'B', 'E', 'R', 'T'},
           .length = sizeof(constructed_bert_table),
@@ -172,6 +203,40 @@ TEST_F(BERTCollectorTest, TestBERTReportHeader) {
     }
   }
   ASSERT_TRUE(found_subsystem);
+}
+
+TEST_F(BERTCollectorTest, TestErrorTypesOrganicBERTData) {
+
+  PrepareBertDataTest(ORGANIC_DATA);
+
+  std::string report;
+  ASSERT_TRUE(
+      CollectReport(report, test_bert_table_path_, test_bert_data_path_));
+
+  std::regex entry_re("^BertErrorTypes: (.*)$", std::regex::multiline);
+  std::smatch entry_match;
+
+  ASSERT_TRUE(std::regex_search(report, entry_match, entry_re));
+  ASSERT_EQ(entry_match.size(), 2ul);
+  std::string error_types = entry_match[1].str();
+  ASSERT_EQ(error_types, "firmware,firmware,");
+}
+
+TEST_F(BERTCollectorTest, TestErrorTypesConstructedBERTData) {
+
+  PrepareBertDataTest(CONSTRUCTED_DATA);
+
+  std::string report;
+  ASSERT_TRUE(
+      CollectReport(report, test_bert_table_path_, test_bert_data_path_));
+
+  std::regex entry_re("^BertErrorTypes: (.*)$", std::regex::multiline);
+  std::smatch entry_match;
+
+  ASSERT_TRUE(std::regex_search(report, entry_match, entry_re));
+  ASSERT_EQ(entry_match.size(), 2ul);
+  std::string error_types = entry_match[1].str();
+  ASSERT_EQ(error_types, "pci,memory,");
 }
 
 TEST_F(BERTCollectorTest, TestDecodeReport) {
